@@ -56,6 +56,7 @@ pub struct Settings {
     pub hunger_hours: f32,
     pub nectarlink_device: String,
     pub pc_mood: bool,
+    pub hide_in_fullscreen: bool,
     pub dance_to: String,
     pub focus_minutes: i32,
     pub break_minutes: i32,
@@ -72,7 +73,7 @@ impl Default for Settings {
         Settings {
             name: "Kitty".into(), size: 3, floor_offset: 0, walk_speed: 1.4, run_speed: 5.5, sleep_after: 90.0,
             sounds: true, mischief: true, dance: true, hunger_hours: 5.0, nectarlink_device: String::new(),
-            pc_mood: true, dance_to: "spotify".into(), focus_minutes: 25, break_minutes: 5,
+            pc_mood: true, hide_in_fullscreen: true, dance_to: "spotify".into(), focus_minutes: 25, break_minutes: 5,
             distractions: d_distractions(), outfit: "auto".into(), phone_alerts: true, alert_show_text: true,
             alert_ignore_apps: vec![], meows: d_meows(),
         }

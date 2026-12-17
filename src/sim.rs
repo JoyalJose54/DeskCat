@@ -15,6 +15,10 @@ pub enum Ev {
     RClick(usize, i32, i32),
     CaptureLost(usize),
     Files(Vec<String>),
+    TrayClick,
+    TrayMenu(i32, i32),
+    TrayReset,
+    Hotkey,
 }
 
 thread_local! { static EVENTS: RefCell<VecDeque<Ev>> = RefCell::new(VecDeque::new()); }
@@ -39,6 +43,9 @@ pub struct Sim {
     pub run_key: Option<String>,
     pub next_handle: isize,
     pub order: u64,
+    pub hidden: bool,
+    pub fullscreen: bool,
+    pub tray: Option<String>,
 }
 
 pub static SIM: Mutex<Option<Sim>> = Mutex::new(None);
@@ -50,6 +57,7 @@ pub fn sim<R>(f: impl FnOnce(&mut Sim) -> R) -> R {
             windows: HashMap::new(), cursor: (640, 300), idle: 0.0, area: (0, 0, 1280, 760), fg: 0,
             fake_windows: HashMap::new(), menu_items: vec![], menu_choice: 0, sounds: vec![], launched: vec![],
             sendto: vec![], keys: vec![], run_key: None, next_handle: 100, order: 0,
+            hidden: false, fullscreen: false, tray: None,
         });
     }
     f(g.as_mut().unwrap())
@@ -70,7 +78,8 @@ impl LWin {
         let h = self.hd;
         sim(|s| {
             let order = s.windows.get(&h).map(|w| w.order).unwrap_or_else(|| { s.order += 1; s.order });
-            s.windows.insert(h, SimWin { img: img.clone(), x, y, visible: true, order });
+            let vis = !s.hidden;
+            s.windows.insert(h, SimWin { img: img.clone(), x, y, visible: vis, order });
         });
     }
     pub fn move_to(&mut self, x: i32, y: i32) {
@@ -142,3 +151,10 @@ pub fn message_box(_text: &str) {}
 pub fn nectarlink_sendto_devices() -> Vec<(String, String, String)> { sim(|s| s.sendto.clone()) }
 pub fn nectarlink_exe() -> Option<String> { None }
 pub fn launch(exe: &str, args: &str) -> Result<(), String> { sim(|s| s.launched.push(format!("{exe} {args}"))); Ok(()) }
+
+pub fn set_all_hidden(hide: bool) { sim(|s| { s.hidden = hide; for w in s.windows.values_mut() { w.visible = !hide; } }) }
+pub fn tray_add(_owner: isize, tip: &str) -> bool { sim(|s| s.tray = Some(tip.to_string())); true }
+pub fn tray_tip(_owner: isize, tip: &str) { sim(|s| s.tray = Some(tip.to_string())) }
+pub fn tray_remove(_owner: isize) { sim(|s| s.tray = None) }
+pub fn hotkey_register(_owner: isize) -> bool { true }
+pub fn fullscreen_app() -> bool { sim(|s| s.fullscreen) }

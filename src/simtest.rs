@@ -232,6 +232,38 @@ pub fn run() {
     t.secs(12.0); t.rep("10 sulking"); shot("10_sulk");
     t.app.test().set_happy(70.0);
 
+    // hide / show
+    let vis = || sim(|s| s.windows.values().filter(|w| w.visible).count());
+    t.app.test().command(31); // yarn out too
+    t.secs(2.0);
+    println!("12 before hide: visible windows={} tray={:?}", vis(), sim(|s| s.tray.clone()));
+    t.app.test().command(125); // menu: Hide
+    t.secs(3.0);
+    println!("12a hidden (menu): visible={} hidden={:?} tray={:?}", vis(), t.app.test().hidden(), sim(|s| s.tray.clone()));
+    let snd0 = sim(|s| s.sounds.len());
+    t.app.test().phone().lock().unwrap().events.push_back(crate::phone::PhoneEv::Msg { app: "WhatsApp".into(), who: "X".into(), text: "hi".into() });
+    t.secs(5.0);
+    println!("12b alert while hidden: sounds played={} visible={}", sim(|s| s.sounds.len()) - snd0, vis());
+    t.ev(Ev::TrayClick);
+    t.ticks(3);
+    println!("12c tray click -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    t.rep("12c shown again"); shot("12_back");
+    t.ev(Ev::Hotkey); t.ticks(3);
+    println!("12d hotkey -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    t.ev(Ev::Hotkey); t.ticks(3);
+    println!("12e hotkey -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    sim(|s| s.fullscreen = true);
+    t.secs(2.0);
+    println!("12f movie full screen -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    t.ev(Ev::TrayClick); t.secs(2.0);
+    println!("12g tray click during movie -> visible={} hidden={:?} (stays out)", vis(), t.app.test().hidden());
+    sim(|s| s.fullscreen = false); t.secs(2.0);
+    sim(|s| s.fullscreen = true); t.secs(2.0);
+    println!("12h next full screen -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    sim(|s| s.fullscreen = false); t.secs(2.0);
+    println!("12i movie closed -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    t.app.test().command(31);
+
     // stats + menu
     t.app.test().command(11);
     t.ticks(3); t.rep("11 stats"); shot("11_stats");
@@ -239,6 +271,7 @@ pub fn run() {
     println!("---- menu ----");
     for i in sim(|s| s.menu_items.clone()) { println!("  {i}"); }
     t.app.shutdown();
+    println!("tray after quit: {:?}", sim(|s| s.tray.clone()));
     println!("settings: {}", std::fs::read_to_string(crate::settings::settings_path()).unwrap().replace('\n', " ").chars().take(300).collect::<String>());
     println!("log tail:");
     let log = std::fs::read_to_string(crate::settings::log_path()).unwrap_or_default();

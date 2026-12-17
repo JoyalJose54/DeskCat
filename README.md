@@ -60,6 +60,9 @@ Notices the charger, a low battery, a hot CPU, full RAM and an almost-full disk.
 **🧶 Games, toys and outfits**
 Laser pointer, yarn ball, cardboard box, a mouse friend he follows around, and eight outfits (Santa hat automatically all December).
 
+**🙈 Hides when you need him to**
+One click on his tray icon (or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) hides him and his toys. He also steps away on his own while a movie or game is full screen.
+
 </td>
 </tr>
 </table>
@@ -93,6 +96,12 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | **Drop files on him** | He delivers them to your phone via NectarLink |
 | **Right-click** | The menu: study timer, feeding, games & toys, outfits, phone alerts, settings |
 | **Esc** | Ends the laser-pointer game |
+| **Tray icon: click** | Hide him / bring him back |
+| **Tray icon: right-click** | The same menu, even while he's hidden |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Hide / show from anywhere |
+
+> [!TIP]
+> While he's hidden he's completely quiet: no sounds, no phone alerts, no mischief. Full-screen video or a game hides him automatically; bring him back during one and he stays out until it ends.
 
 <details>
 <summary><b>📋 The full menu</b></summary>
@@ -101,6 +110,7 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 
 | Menu | Contents |
 | --- | --- |
+| **Hide / Show** | Tuck him (and any toys) away, or bring him back |
 | **Study timer** | Start 25/5 or 50/10, finish a session or skip a break, today's total |
 | **Feed him a fish** | A fish drops where your mouse is and he runs over to eat it |
 | **Games & toys** | Laser pointer · Yarn ball · Cardboard box · Mouse friend |
@@ -109,7 +119,7 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | **How is he?** | Food and love bars, today's study time, CPU / RAM / battery / disk, current song |
 | **Play** | He chases your cursor and pounces at it |
 | **Send files to** | Pick which NectarLink device he delivers to, or choose files from a dialog |
-| **Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood |
+| **Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood · Hide while a movie / game is full screen |
 | **Size / Walk higher / lower** | Small, normal or big; raise him to walk on top of a dock |
 
 </details>
@@ -165,6 +175,7 @@ Everything lives in `%APPDATA%\DeskCat\`:
 | `hunger_hours` | `5` | Hours from full to starving |
 | `outfit` | `"auto"` | `auto`, `none`, `santa`, `party`, `crown`, `flower`, `sunglasses`, `bow`, `headphones` |
 | `sounds` / `mischief` / `dance` / `pc_mood` | `true` | Feature switches |
+| `hide_in_fullscreen` | `true` | Hide automatically while a full-screen app is in front |
 | `dance_to` | `"spotify"` | `"spotify"` or `"any"` |
 | `focus_minutes` / `break_minutes` | `25` / `5` | Default study timer |
 | `distractions` | YouTube, Instagram, Netflix… | Window-title words he glares at during focus |
@@ -230,7 +241,7 @@ flowchart LR
         direction TB
         APP[app.rs<br/>state machine · physics · behaviour]
         GFX[gfx.rs<br/>software renderer · fontdue text]
-        WIN[win.rs<br/>layered windows · menus · drag & drop]
+        WIN[win.rs<br/>layered windows · menus · tray · drag & drop]
         MED[media.rs<br/>volume meters + media controls]
         PC[pcmon.rs<br/>CPU · RAM · battery · disk]
         PH[phone.rs<br/>NectarLink alerts + file sending]
@@ -246,7 +257,7 @@ flowchart LR
 | Module | Responsibility |
 | --- | --- |
 | [`app.rs`](src/app.rs) | The cat: states, physics, the behaviour "brain", toys, study timer, PC mood, alerts, drawing, menu |
-| [`win.rs`](src/win.rs) | Win32 layer: per-pixel-alpha layered windows, message pump, popup menus, file drop, sounds, registry |
+| [`win.rs`](src/win.rs) | Win32 layer: per-pixel-alpha layered windows, message pump, popup menus, tray icon, global hotkey, full-screen detection, file drop, sounds, registry |
 | [`gfx.rs`](src/gfx.rs) | Premultiplied BGRA images, nearest-neighbour scaling, shapes, word-wrapped text |
 | [`media.rs`](src/media.rs) | Per-app audio peak meters (Core Audio) and song info (Windows media controls), on its own thread |
 | [`phone.rs`](src/phone.rs) | Minimal HTTP client for NectarLink's local API, the alert watcher, file sending |
@@ -265,7 +276,7 @@ flowchart LR
 
 ## 🧪 Testing
 
-The cat's logic doesn't depend on Windows. On Linux, `cargo run --release` builds against [`sim.rs`](src/sim.rs) and runs [`simtest.rs`](src/simtest.rs), which drives the real `App` on a simulated screen. It covers petting, feeding, file delivery, Spotify playing and pausing, the study timer and distraction detection, PC mood, phone alerts against a **fake NectarLink server**, the laser, yarn, box, mouse friend, sulking and the menu. Screenshots are written to `/tmp/simshots`.
+The cat's logic doesn't depend on Windows. On Linux, `cargo run --release` builds against [`sim.rs`](src/sim.rs) and runs [`simtest.rs`](src/simtest.rs), which drives the real `App` on a simulated screen. It covers petting, feeding, file delivery, Spotify playing and pausing, the study timer and distraction detection, PC mood, phone alerts against a **fake NectarLink server**, the laser, yarn, box, mouse friend, sulking, hiding (menu, tray, hotkey, full-screen auto-hide) and the menu. Screenshots are written to `/tmp/simshots`.
 
 <br>
 

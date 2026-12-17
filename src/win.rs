@@ -34,11 +34,20 @@ pub enum Ev {
     RClick(usize, i32, i32),
     CaptureLost(usize),
     Files(Vec<String>),
+    TrayClick,
+    TrayMenu(i32, i32),
+    TrayReset,
+    Hotkey,
 }
 
 thread_local! {
     static EVENTS: RefCell<VecDeque<Ev>> = RefCell::new(VecDeque::new());
+    /// every live layered window -> whether the app wants it on screen
+    static WANTED: RefCell<std::collections::HashMap<isize, bool>> = RefCell::new(std::collections::HashMap::new());
+    static HIDDEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+static TASKBAR_CREATED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const WM_TRAY: u32 = WM_APP + 1;
 pub fn push(e: Ev) { EVENTS.with(|q| q.borrow_mut().push_back(e)); }
 pub fn pop() -> Option<Ev> { EVENTS.with(|q| q.borrow_mut().pop_front()) }
 
@@ -87,7 +96,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             push(Ev::Files(files));
             LRESULT(0)
         }
+        WM_TRAY => {
+            match (lp.0 as u32) & 0xFFFF {
+                WM_LBUTTONUP => push(Ev::TrayClick),
+                WM_RBUTTONUP | WM_CONTEXTMENU => { let (x, y) = cursor_now(); push(Ev::TrayMenu(x, y)); }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_HOTKEY => { push(Ev::Hotkey); LRESULT(0) }
         WM_CLOSE => LRESULT(0),
+        m if m != 0 && m == TASKBAR_CREATED.load(std::sync::atomic::Ordering::Relaxed) => {
+            push(Ev::TrayReset); // Explorer restarted: the tray icon must be added again
+            LRESULT(0)
+        }
         _ => DefWindowProcW(hwnd, msg, wp, lp),
     }
 }
@@ -109,6 +131,7 @@ pub fn register_class() {
             ..Default::default()
         };
         RegisterClassExW(&wc);
+        TASKBAR_CREATED.store(RegisterWindowMessageW(w!("TaskbarCreated")), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -136,6 +159,7 @@ impl LWin {
             let hwnd = CreateWindowExW(ex, CLASS, w!("Desk Cat"), WS_POPUP, -2000, -2000, w, h, None, None, hinst, None)
                 .unwrap_or_default();
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, id as isize);
+            WANTED.with(|m| m.borrow_mut().insert(hwnd.0 as isize, false));
             let mut lw = LWin { hwnd, w: 0, h: 0, memdc: HDC::default(), bmp: HBITMAP::default(), old: HGDIOBJ::default(),
                                 bits: std::ptr::null_mut(), x: -2000, y: -2000, visible: false };
             lw.alloc(w, h);
@@ -183,7 +207,8 @@ impl LWin {
             let src = POINT { x: 0, y: 0 };
             let _ = UpdateLayeredWindow(self.hwnd, None, Some(&pt), Some(&sz), self.memdc, Some(&src), COLORREF(0),
                                         Some(&blend), ULW_ALPHA);
-            if !self.visible {
+            WANTED.with(|m| m.borrow_mut().insert(self.hwnd.0 as isize, true));
+            if !self.visible && !HIDDEN.with(|h| h.get()) {
                 let _ = ShowWindow(self.hwnd, SW_SHOWNOACTIVATE);
                 self.visible = true;
             }
@@ -227,6 +252,75 @@ impl Drop for LWin {
             }
             let _ = DestroyWindow(self.hwnd);
         }
+        WANTED.with(|m| m.borrow_mut().remove(&(self.hwnd.0 as isize)));
+    }
+}
+
+// ------------------------------------------------------------------ hide / show everything
+/// Hide (or bring back) every Desk Cat window at once: the cat, fish, toys, laser dot.
+pub fn set_all_hidden(hide: bool) {
+    HIDDEN.with(|h| h.set(hide));
+    WANTED.with(|m| {
+        for (&h, &wanted) in m.borrow().iter() {
+            let hwnd = hw(h);
+            unsafe {
+                if hide { let _ = ShowWindow(hwnd, SW_HIDE); }
+                else if wanted { let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE); }
+            }
+        }
+    });
+}
+
+// ------------------------------------------------------------------ tray icon + hotkey
+fn tray_data(owner: isize, tip: &str) -> NOTIFYICONDATAW {
+    let mut d = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hw(owner),
+        uID: 1,
+        uFlags: NIF_ICON | NIF_MESSAGE | NIF_TIP,
+        uCallbackMessage: WM_TRAY,
+        ..Default::default()
+    };
+    unsafe {
+        let hinst = GetModuleHandleW(None).unwrap_or_default();
+        d.hIcon = LoadIconW(hinst, PCWSTR(1 as *const u16)).unwrap_or_default();
+    }
+    for (i, c) in tip.encode_utf16().take(127).enumerate() { d.szTip[i] = c; }
+    d
+}
+pub fn tray_add(owner: isize, tip: &str) -> bool {
+    let d = tray_data(owner, tip);
+    unsafe {
+        if Shell_NotifyIconW(NIM_ADD, &d).as_bool() { return true; }
+        Shell_NotifyIconW(NIM_MODIFY, &d).as_bool()
+    }
+}
+pub fn tray_tip(owner: isize, tip: &str) { let d = tray_data(owner, tip); unsafe { let _ = Shell_NotifyIconW(NIM_MODIFY, &d); } }
+pub fn tray_remove(owner: isize) { let d = tray_data(owner, ""); unsafe { let _ = Shell_NotifyIconW(NIM_DELETE, &d); } }
+
+/// Ctrl+Alt+Shift+H anywhere = hide / show the cat.
+pub fn hotkey_register(owner: isize) -> bool {
+    unsafe { RegisterHotKey(hw(owner), 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'H' as u32).is_ok() }
+}
+
+/// Is the window in front a full-screen app (movie player, fullscreen video, game)?
+pub fn fullscreen_app() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() || !IsWindowVisible(fg).as_bool() { return false; }
+        let mut cls = [0u16; 64];
+        let n = GetClassNameW(fg, &mut cls) as usize;
+        let cls = String::from_utf16_lossy(&cls[..n]);
+        if ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "DeskCatRustWnd"].contains(&cls.as_str()) {
+            return false;
+        }
+        let mut r = RECT::default();
+        if GetWindowRect(fg, &mut r).is_err() { return false; }
+        let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !GetMonitorInfoW(mon, &mut mi).as_bool() { return false; }
+        let m = mi.rcMonitor;
+        r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
     }
 }
 

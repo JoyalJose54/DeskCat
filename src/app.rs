@@ -104,6 +104,8 @@ mod cmd {
     pub const T_MISCHIEF: u32 = 101;
     pub const T_DANCE: u32 = 102;
     pub const T_PCMOOD: u32 = 103;
+    pub const T_FULLSCREEN: u32 = 106;
+    pub const HIDE: u32 = 125;
     pub const DANCE_SPOTIFY: u32 = 104;
     pub const DANCE_ANY: u32 = 105;
     pub const SIZE2: u32 = 110;
@@ -204,6 +206,12 @@ pub struct App {
     chase_until: f64,
     chase_rest_until: f64,
     lbutton_prev: bool,
+    // hiding
+    hidden: bool,       // hidden by you (menu / tray / hotkey)
+    auto_hidden: bool,  // hidden because something is full screen
+    fs_override: bool,  // you brought him back during this full-screen app, so stay out
+    next_fs_check: f64,
+    hotkey_ok: bool,
     pub quit: bool,
 }
 
@@ -308,8 +316,17 @@ impl App {
             chase_until: 0.0,
             chase_rest_until: now + 20.0,
             lbutton_prev: false,
+            hidden: false,
+            auto_hidden: false,
+            fs_override: false,
+            next_fs_check: now + 3.0,
+            hotkey_ok: false,
             quit: false,
         };
+        let h = app.win.handle();
+        let tray = plat::tray_add(h, &app.tray_text());
+        app.hotkey_ok = plat::hotkey_register(h);
+        logf!("tray icon: {tray}, hide hotkey Ctrl+Alt+Shift+H: {}", app.hotkey_ok);
         app.dir = app.rng.sign();
         let (_, mo, _, h, _, _) = plat::local_time();
         let _ = mo;
@@ -403,6 +420,9 @@ impl App {
             },
             Ev::RClick(_, x, y) => self.menu(x, y),
             Ev::Files(f) => { logf!("dropped: {:?}", f); self.on_files(f); }
+            Ev::TrayClick | Ev::Hotkey => self.toggle_hidden(),
+            Ev::TrayMenu(x, y) => self.menu(x, y),
+            Ev::TrayReset => { plat::tray_add(self.win.handle(), &self.tray_text()); }
         }
     }
 
@@ -611,6 +631,19 @@ impl App {
         if self.play { self.happy = (self.happy + dt * 0.08).min(100.0); }
         if self.state == "dance" { self.happy = (self.happy + dt * 0.03).min(100.0); }
         if now - self.last_save > 30.0 { self.save_stats(); self.last_save = now; }
+
+        // ---- hidden (by you, or while a movie / game is full screen)
+        if now > self.next_fs_check {
+            self.next_fs_check = now + 1.0;
+            self.check_fullscreen();
+        }
+        if self.is_hidden() {
+            // nobody can see him: no alerts piling up, no sounds, no mischief
+            self.phone.lock().unwrap().events.clear();
+            self.msg_buffer.clear();
+            self.call_alert = None;
+            return;
+        }
 
         // ---- music / study / pc mood
         if now > self.next_music_check { self.next_music_check = now + 2.0; self.check_music(); }
@@ -1717,9 +1750,68 @@ impl App {
         if let Some(lz) = &self.laser { if self.tick_n % 20 == 0 { lz.win.topmost(); } }
     }
 
+    // ================================================================ hide / show
+    fn is_hidden(&self) -> bool { self.hidden || self.auto_hidden }
+
+    fn tray_text(&self) -> String {
+        let n = &self.s.name;
+        if self.is_hidden() { format!("Desk Cat: {n} is hiding (click to bring back)") } else { format!("Desk Cat: click to hide {n}") }
+    }
+
+    fn apply_hidden(&mut self) {
+        let hide = self.is_hidden();
+        if hide {
+            // put things away that would act on the screen while nobody sees him
+            if self.laser.is_some() { self.stop_laser(); }
+            self.play = false;
+            self.pressed = None;
+            if self.dragging { self.dragging = false; self.vy = 0.1; }
+            self.cursor_push = None;
+            self.bubble = None;
+            plat::stop_sound();
+        }
+        plat::set_all_hidden(hide);
+        plat::tray_tip(self.win.handle(), &self.tray_text());
+    }
+
+    fn toggle_hidden(&mut self) {
+        if self.is_hidden() {
+            self.hidden = false;
+            if self.auto_hidden { self.auto_hidden = false; self.fs_override = true; }
+            self.apply_hidden();
+            logf!("shown");
+            let t = self.rng.pick(&["I'm back! Mrrp!", "Peekaboo!", "Did you miss me?", "*pops out*"]);
+            self.say(t, 2.5);
+            self.hearts(3);
+        } else {
+            self.hidden = true;
+            logf!("hidden");
+            self.apply_hidden();
+        }
+    }
+
+    fn check_fullscreen(&mut self) {
+        let fs = self.s.hide_in_fullscreen && plat::fullscreen_app();
+        if !fs { self.fs_override = false; }
+        let want = fs && !self.fs_override;
+        if want != self.auto_hidden {
+            let was = self.is_hidden();
+            self.auto_hidden = want;
+            logf!("full-screen app: auto-hide {want}");
+            if was != self.is_hidden() { self.apply_hidden(); }
+        }
+    }
+
     // ================================================================ menu
     fn menu(&mut self, x: i32, y: i32) {
         let mut m = Menu::new();
+        let key = if self.hotkey_ok { "\tCtrl+Alt+Shift+H" } else { "" };
+        if self.is_hidden() {
+            m.item(cmd::HIDE, &format!("Show {}{key}", self.s.name), false, true);
+        } else {
+            m.item(cmd::HIDE, &format!("Hide {}{key}", self.s.name), false, true);
+        }
+        m.sep();
         // study timer
         let mut study = Menu::new();
         if let Some(stt) = &self.study {
@@ -1782,6 +1874,7 @@ impl App {
         fun.item(cmd::T_MISCHIEF, "Mischief (windows + cursor)", self.s.mischief, true);
         fun.item(cmd::T_DANCE, "Dance to music", self.s.dance, true);
         fun.item(cmd::T_PCMOOD, "PC mood (CPU, battery...)", self.s.pc_mood, true);
+        fun.item(cmd::T_FULLSCREEN, "Hide while a movie / game is full screen", self.s.hide_in_fullscreen, true);
         fun.sep();
         fun.item(cmd::DANCE_SPOTIFY, "Dance to: Spotify only", self.s.dance_to != "any", true);
         fun.item(cmd::DANCE_ANY, "Dance to: any music / video", self.s.dance_to == "any", true);
@@ -1854,6 +1947,12 @@ impl App {
             cmd::T_MISCHIEF => { self.s.mischief = !self.s.mischief; self.s.save(); }
             cmd::T_DANCE => { self.s.dance = !self.s.dance; self.s.save(); if !self.s.dance { self.music = false; } }
             cmd::T_PCMOOD => { self.s.pc_mood = !self.s.pc_mood; self.s.save(); }
+            cmd::T_FULLSCREEN => {
+                self.s.hide_in_fullscreen = !self.s.hide_in_fullscreen;
+                self.s.save();
+                self.next_fs_check = 0.0;
+            }
+            cmd::HIDE => self.toggle_hidden(),
             cmd::DANCE_SPOTIFY => { self.s.dance_to = "spotify".into(); self.s.save(); self.next_music_check = 0.0; }
             cmd::DANCE_ANY => { self.s.dance_to = "any".into(); self.s.save(); self.next_music_check = 0.0; }
             cmd::SIZE2 | cmd::SIZE3 | cmd::SIZE4 => {
@@ -1898,6 +1997,7 @@ impl App {
         self.save_stats();
         self.phone.lock().unwrap().stop = true;
         plat::stop_sound();
+        plat::tray_remove(self.win.handle());
         logf!("Desk Cat (Rust) quit");
     }
 
@@ -1933,6 +2033,7 @@ impl<'a> TestHooks<'a> {
     pub fn set_now(&mut self, now: f64) { self.0.now = now }
     pub fn nl_devices(&self) -> Arc<Mutex<Vec<(String, String, String)>>> { self.0.nl_devices.clone() }
     pub fn study_today(&self) -> (i32, i32) { (self.0.study_today.sessions, self.0.study_today.minutes) }
+    pub fn hidden(&self) -> (bool, bool) { (self.0.hidden, self.0.auto_hidden) }
 }
 
 // ------------------------------------------------------------------ free helpers
