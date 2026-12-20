@@ -79,10 +79,7 @@ enum Carry { Envelope, Phone }
 // ------------------------------------------------------------------ menu command ids
 mod cmd {
     pub const FEED: u32 = 10;
-    pub const STATS: u32 = 11;
     pub const PLAY: u32 = 12;
-    pub const SLEEP: u32 = 13;
-    pub const ZOOMIES: u32 = 14;
     pub const STUDY_DEFAULT: u32 = 20;
     pub const STUDY_50: u32 = 21;
     pub const STUDY_25: u32 = 22;
@@ -111,8 +108,6 @@ mod cmd {
     pub const SIZE2: u32 = 110;
     pub const SIZE3: u32 = 111;
     pub const SIZE4: u32 = 112;
-    pub const HIGHER: u32 = 120;
-    pub const LOWER: u32 = 121;
     pub const STARTUP: u32 = 130;
     pub const SETTINGS: u32 = 131;
     pub const LOG: u32 = 132;
@@ -155,7 +150,6 @@ pub struct App {
     mouse_still_since: f64,
     next_meow: f64,
     next_hungry_meow: f64,
-    forced_sleep: bool,
     perch: Option<(isize, (i32, i32, i32, i32))>,
     perch_target: Option<(isize, (i32, i32, i32, i32))>,
     fish: Option<Fish>,
@@ -173,7 +167,6 @@ pub struct App {
     // music
     media: Media,
     music: bool,
-    music_src: String,
     song: String,
     song_changed: Option<String>,
     last_heard: f64,
@@ -271,7 +264,6 @@ impl App {
             mouse_still_since: now,
             next_meow: now + 120.0,
             next_hungry_meow: 0.0,
-            forced_sleep: false,
             perch: None,
             perch_target: None,
             fish: None,
@@ -287,7 +279,6 @@ impl App {
             carry: None,
             media: Media::start(),
             music: false,
-            music_src: String::new(),
             song: String::new(),
             song_changed: None,
             last_heard: 0.0,
@@ -464,7 +455,6 @@ impl App {
             let t = self.rng.pick(&["Purrr~", "Prrrrr", "Mrrp! <3", "*headbutts you*", "Purrr purrr"]);
             self.say_auto(t);
         }
-        self.forced_sleep = false;
         if self.grounded() { self.set_state("happy", Some(2.5)); }
     }
 
@@ -598,7 +588,6 @@ impl App {
         }
         self.say("!!! FISH !!!", 1.5);
         self.sound(snd::MEOW1);
-        self.forced_sleep = false;
     }
 
     fn update_fish(&mut self) {
@@ -710,7 +699,6 @@ impl App {
         if playing != self.music { logf!("music: {playing} {src} level={level:?} {} {}", m.app, title); }
         if playing && !title.is_empty() && title != self.song && self.music { self.song_changed = Some(title.clone()); }
         self.music = playing;
-        self.music_src = src.into();
         if !title.is_empty() { self.song = title; } else if !playing { self.song.clear(); }
     }
 
@@ -719,7 +707,6 @@ impl App {
         self.study = Some(Study { focus_phase: true, end: self.now + focus as f64 * 60.0, focus, brk, n: 0, distractions: 0,
                                   phase_start: self.now });
         self.play = false;
-        self.forced_sleep = false;
         if self.state == "sleep" { self.set_state("stretch", Some(1.5)); }
         self.say(&format!("{focus} minutes of focus. I'll guard you!"), 3.0);
         self.sound(snd::MRRP);
@@ -738,7 +725,6 @@ impl App {
         let now = self.now;
         let Some(st) = &mut self.study else { return };
         if now >= st.end {
-            self.forced_sleep = false;
             let was_sleep = self.state == "sleep";
             if st.focus_phase {
                 st.n += 1;
@@ -790,7 +776,6 @@ impl App {
                     let rect = if plat::window_usable(h) { plat::window_rect(h) } else { None };
                     let tx = rect.map(|rc| (rc.0 + rc.2) as f32 / 2.0).unwrap_or((l + r) as f32 / 2.0);
                     let tx = tx.max(l as f32 + self.fw() * 0.5).min(r as f32 - self.fw() * 0.5);
-                    self.forced_sleep = false;
                     if self.state == "sleep" { self.set_state("stretch", Some(0.5)); }
                     if self.perch.is_some() { self.perch = None; self.vy = 0.1; self.set_state("jump", Some(10.0)); }
                     self.goto = Some(Goto { x: tx, then: Then::Glare(left) });
@@ -936,7 +921,6 @@ impl App {
     }
 
     fn wake_for_alert(&mut self) {
-        self.forced_sleep = false;
         if self.state == "sleep" { self.set_state("stretch", Some(1.2)); }
     }
 
@@ -948,7 +932,6 @@ impl App {
         win.present(&self.sp.laser, mx, my);
         self.laser = Some(Laser { win, x: mx as f32, y: my as f32, until: self.now + 60.0, started: self.now, pounces: 0, next_jump: 0.0 });
         self.lbutton_prev = true;
-        self.forced_sleep = false;
         self.play = false;
         if self.perch.is_some() { self.perch = None; self.vy = 0.1; self.set_state("jump", Some(10.0)); }
         self.say("!!! RED DOT !!!", 1.8);
@@ -1363,13 +1346,12 @@ impl App {
 
         // sleep / wake
         let sleep_after = if self.sleepy { 30.0 } else { self.s.sleep_after };
-        if st != "sleep" && (idle > sleep_after || self.forced_sleep) && self.fish.is_none() && self.goto.is_none() {
+        if st != "sleep" && idle > sleep_after && self.fish.is_none() && self.goto.is_none() {
             self.set_state("sleep", Some(1e9));
             return;
         }
         if st == "sleep" {
-            if (!self.forced_sleep && idle < 1.0) || self.fish.is_some() {
-                self.forced_sleep = false;
+            if idle < 1.0 || self.fish.is_some() {
                 self.set_state("stretch", Some(1.6));
                 self.say("*yawn*", 2.0);
             }
@@ -1828,18 +1810,37 @@ impl App {
         let t = &self.study_today;
         study.item(0, &format!("Today: {} sessions, {}h {}m", t.sessions, t.minutes / 60, t.minutes % 60), false, false);
         m.sub("Study timer", study);
-        m.item(cmd::FEED, "Feed him a fish", false, true);
+        // everything about the cat himself lives in one submenu
+        let mut cat = Menu::new();
+        cat.item(cmd::FEED, "Feed him a fish", false, true);
+        cat.item(cmd::PLAY, if self.play { "Stop playing" } else { "Play (chase my mouse)" }, false, true);
         let mut games = Menu::new();
         games.item(cmd::LASER, if self.laser.is_some() { "Stop laser pointer" } else { "Laser pointer (Esc or click him to stop)" }, false, true);
         games.item(cmd::YARN, if self.yarn.is_some() { "Put away the yarn ball" } else { "Yarn ball" }, false, true);
         games.item(cmd::BOX, if self.box_.is_some() { "Put away the box" } else { "Cardboard box" }, false, true);
         games.item(cmd::MOUSE, if self.mouse.is_some() { "Mouse friend: go home" } else { "Mouse friend" }, false, true);
-        m.sub("Games & toys", games);
+        cat.sub("Games & toys", games);
         let mut outfit = Menu::new();
         for (i, (key, label)) in OUTFITS.iter().enumerate() {
             outfit.item(cmd::OUTFIT0 + i as u32, label, self.s.outfit == *key, true);
         }
-        m.sub("Outfit", outfit);
+        let mut fun = Menu::new();
+        fun.item(cmd::T_SOUNDS, "Meow sounds", self.s.sounds, true);
+        fun.item(cmd::T_MISCHIEF, "Mischief (windows + cursor)", self.s.mischief, true);
+        fun.item(cmd::T_DANCE, "Dance to music", self.s.dance, true);
+        fun.item(cmd::T_PCMOOD, "PC mood (CPU, battery...)", self.s.pc_mood, true);
+        fun.item(cmd::T_FULLSCREEN, "Hide while a movie / game is full screen", self.s.hide_in_fullscreen, true);
+        fun.sep();
+        fun.item(cmd::DANCE_SPOTIFY, "Dance to: Spotify only", self.s.dance_to != "any", true);
+        fun.item(cmd::DANCE_ANY, "Dance to: any music / video", self.s.dance_to == "any", true);
+        cat.sub("Fun stuff", fun);
+        cat.sub("Outfit", outfit);
+        let mut size = Menu::new();
+        size.item(cmd::SIZE2, "Small", self.s.size == 2, true);
+        size.item(cmd::SIZE3, "Normal", self.s.size == 3, true);
+        size.item(cmd::SIZE4, "Big", self.s.size == 4, true);
+        cat.sub("Size", size);
+        m.sub(&format!("{}'s stuff", self.s.name), cat);
         let mut ph = Menu::new();
         let status = phone::status_text(&self.phone.lock().unwrap());
         ph.item(0, &format!("Status: {status}"), false, false);
@@ -1848,10 +1849,6 @@ impl App {
         ph.item(cmd::PH_HELP, "How to set up...", false, true);
         ph.item(cmd::PH_TEST, "Test alert", false, true);
         m.sub("Phone alerts (NectarLink)", ph);
-        m.item(cmd::STATS, &format!("How is {}?", self.s.name), false, true);
-        m.item(cmd::PLAY, if self.play { "Stop playing" } else { "Play (chase my mouse)" }, false, true);
-        m.item(cmd::SLEEP, if self.state == "sleep" { "Wake up" } else { "Go to sleep" }, false, true);
-        m.item(cmd::ZOOMIES, "Zoomies!", false, true);
         m.sep();
         let mut send = Menu::new();
         let devs = self.nl_devices.lock().unwrap().clone();
@@ -1869,23 +1866,6 @@ impl App {
         send.item(cmd::NL_PICK, "Send a file to the phone...", false, true);
         m.sub("Send files to (NectarLink)", send);
         m.sep();
-        let mut fun = Menu::new();
-        fun.item(cmd::T_SOUNDS, "Meow sounds", self.s.sounds, true);
-        fun.item(cmd::T_MISCHIEF, "Mischief (windows + cursor)", self.s.mischief, true);
-        fun.item(cmd::T_DANCE, "Dance to music", self.s.dance, true);
-        fun.item(cmd::T_PCMOOD, "PC mood (CPU, battery...)", self.s.pc_mood, true);
-        fun.item(cmd::T_FULLSCREEN, "Hide while a movie / game is full screen", self.s.hide_in_fullscreen, true);
-        fun.sep();
-        fun.item(cmd::DANCE_SPOTIFY, "Dance to: Spotify only", self.s.dance_to != "any", true);
-        fun.item(cmd::DANCE_ANY, "Dance to: any music / video", self.s.dance_to == "any", true);
-        m.sub("Fun stuff", fun);
-        let mut size = Menu::new();
-        size.item(cmd::SIZE2, "Small", self.s.size == 2, true);
-        size.item(cmd::SIZE3, "Normal", self.s.size == 3, true);
-        size.item(cmd::SIZE4, "Big", self.s.size == 4, true);
-        m.sub("Size", size);
-        m.item(cmd::HIGHER, "Walk higher (on the dock)", false, true);
-        m.item(cmd::LOWER, "Walk lower", false, true);
         m.item(cmd::STARTUP, "Start with Windows", crate::startup_enabled(), true);
         m.item(cmd::SETTINGS, "Settings file...", false, true);
         m.item(cmd::LOG, "Open log (for bugs)...", false, true);
@@ -1900,17 +1880,11 @@ impl App {
         match id {
             0 => {}
             cmd::FEED => self.drop_fish(),
-            cmd::STATS => self.show_stats(),
             cmd::PLAY => {
                 self.play = !self.play;
-                self.forced_sleep = false;
                 self.say(if self.play { "Mrrp! *wiggles butt*" } else { "Meow." }, 2.0);
                 if !self.play && self.grounded() { self.set_state("sit", Some(3.0)); }
             }
-            cmd::SLEEP => {
-                if self.state == "sleep" { self.forced_sleep = false; self.set_state("stretch", Some(1.6)); } else { self.forced_sleep = true; }
-            }
-            cmd::ZOOMIES => { self.dir = self.rng.sign(); self.set_state("run", Some(3.0)); }
             cmd::STUDY_DEFAULT => { let (f, b) = (self.s.focus_minutes, self.s.break_minutes); self.start_study(f, b); }
             cmd::STUDY_50 => self.start_study(50, 10),
             cmd::STUDY_25 => self.start_study(25, 5),
@@ -1960,8 +1934,6 @@ impl App {
                 self.s.save();
                 self.reload_sprites();
             }
-            cmd::HIGHER => { self.s.floor_offset = (self.s.floor_offset + 8).max(0); self.s.save(); }
-            cmd::LOWER => { self.s.floor_offset = (self.s.floor_offset - 8).max(0); self.s.save(); }
             cmd::STARTUP => {
                 let on = !crate::startup_enabled();
                 if crate::set_startup(on) {
@@ -1975,22 +1947,6 @@ impl App {
             cmd::QUIT => self.quit = true,
             _ => {}
         }
-    }
-
-    fn show_stats(&mut self) {
-        let bar = |v: f32| { let n = (v / 10.0).round() as usize; "#".repeat(n) + &"-".repeat(10 - n.min(10)) };
-        let mood = if self.happy > 60.0 { "happy" } else if self.happy > 30.0 { "okay" } else { "grumpy" };
-        let food = if self.full > 60.0 { "full" } else if self.full > 25.0 { "peckish" } else { "STARVING" };
-        let t = &self.study_today;
-        let mut lines = vec![
-            format!("Food  [{}] {}", bar(self.full), food),
-            format!("Love  [{}] {}", bar(self.happy), mood),
-            format!("Studied today: {} sessions, {}h {}m", t.sessions, t.minutes / 60, t.minutes % 60),
-        ];
-        if cfg!(windows) { lines.push(self.pc.line()); }
-        if self.music { lines.push(format!("Dancing to: {}", if self.song.is_empty() { &self.music_src } else { &self.song })); }
-        let txt = lines.join("\n");
-        self.say(&txt, 7.0);
     }
 
     pub fn shutdown(&mut self) {

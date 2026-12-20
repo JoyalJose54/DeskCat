@@ -16,15 +16,6 @@ impl PcMon {
         if self.cpu_hist.is_empty() { 0.0 } else { self.cpu_hist.iter().sum::<f32>() / self.cpu_hist.len() as f32 }
     }
 
-    pub fn line(&self) -> String {
-        let mut parts = vec![format!("CPU {:.0}%", self.cpu_avg()), format!("RAM {}%", self.ram)];
-        if let Some(b) = self.battery {
-            parts.push(format!("Battery {}%{}", b, if self.ac == Some(true) { " charging" } else { "" }));
-        }
-        if let Some(g) = self.disk_free_gb { parts.push(format!("C: {:.0} GB free", g)); }
-        parts.join("  ")
-    }
-
     #[cfg(windows)]
     pub fn sample(&mut self) {
         use windows::Win32::Foundation::FILETIME;

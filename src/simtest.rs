@@ -264,9 +264,7 @@ pub fn run() {
     println!("12i movie closed -> visible={} hidden={:?}", vis(), t.app.test().hidden());
     t.app.test().command(31);
 
-    // stats + menu
-    t.app.test().command(11);
-    t.ticks(3); t.rep("11 stats"); shot("11_stats");
+    // menu
     t.app.test().menu();
     println!("---- menu ----");
     for i in sim(|s| s.menu_items.clone()) { println!("  {i}"); }

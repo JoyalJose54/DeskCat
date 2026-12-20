@@ -94,7 +94,7 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | **Double-click** | He jumps |
 | **Drag** | Pick him up; let go and he drops back down |
 | **Drop files on him** | He delivers them to your phone via NectarLink |
-| **Right-click** | The menu: study timer, feeding, games & toys, outfits, phone alerts, settings |
+| **Right-click** | The menu: study timer, Kitty's stuff (feeding, play, games & toys, fun stuff, outfits, size), phone alerts, settings |
 | **Esc** | Ends the laser-pointer game |
 | **Tray icon: click** | Hide him / bring him back |
 | **Tray icon: right-click** | The same menu, even while he's hidden |
@@ -112,15 +112,14 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | --- | --- |
 | **Hide / Show** | Tuck him (and any toys) away, or bring him back |
 | **Study timer** | Start 25/5 or 50/10, finish a session or skip a break, today's total |
-| **Feed him a fish** | A fish drops where your mouse is and he runs over to eat it |
-| **Games & toys** | Laser pointer · Yarn ball · Cardboard box · Mouse friend |
-| **Outfit** | Auto (seasonal) · Classic · Santa hat · Party hat · Crown · Flower · Sunglasses · Bow · Headphones |
+| **Kitty's stuff → Feed him a fish** | A fish drops where your mouse is and he runs over to eat it |
+| **Kitty's stuff → Play** | He chases your cursor and pounces at it |
+| **Kitty's stuff → Games & toys** | Laser pointer · Yarn ball · Cardboard box · Mouse friend |
+| **Kitty's stuff → Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood · Hide while a movie / game is full screen |
+| **Kitty's stuff → Outfit** | Auto (seasonal) · Classic · Santa hat · Party hat · Crown · Flower · Sunglasses · Bow · Headphones |
+| **Kitty's stuff → Size** | Small, normal or big |
 | **Phone alerts** | Connection status, on/off, show message text, setup help, test alert |
-| **How is he?** | Food and love bars, today's study time, CPU / RAM / battery / disk, current song |
-| **Play** | He chases your cursor and pounces at it |
 | **Send files to** | Pick which NectarLink device he delivers to, or choose files from a dialog |
-| **Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood · Hide while a movie / game is full screen |
-| **Size / Walk higher / lower** | Small, normal or big; raise him to walk on top of a dock |
 
 </details>
 
