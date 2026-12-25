@@ -36,6 +36,17 @@ macro_rules! logf { ($($a:tt)*) => { $crate::settings::log(format!($($a)*)) } }
 fn d_meows() -> Vec<String> {
     ["Meow!", "Mrrp?", "Purrr...", "Meow meow", "*stares at you*", "Mrrrow!", "Pet me"].iter().map(|s| s.to_string()).collect()
 }
+fn d_video_apps() -> Vec<String> {
+    ["vlc", "mpc-hc", "mpc-be", "potplayer", "mpv", "wmplayer", "video.ui", "microsoft.media.player", "kmplayer",
+     "gom", "smplayer", "kodi", "plex", "stremio", "jellyfin", "zevixpro", "netflix", "primevideo", "mx player",
+     "bsplayer", "realplayer", "quicktime", "media player", "films & tv", "movies & tv"]
+        .iter().map(|s| s.to_string()).collect()
+}
+fn d_video_sites() -> Vec<String> {
+    ["youtube", "netflix", "prime video", "hotstar", "jiocinema", "disney+", "twitch", "vimeo", "hulu", "zee5",
+     "sonyliv", "crunchyroll", "dailymotion", "mx player", "aha", "sun nxt", "apple tv", "max", "peacock",
+     ".mp4", ".mkv", ".avi", ".webm", ".mov"].iter().map(|s| s.to_string()).collect()
+}
 fn d_distractions() -> Vec<String> {
     ["youtube", "instagram", "netflix", "reddit", "facebook", "hotstar", "prime video", "jiocinema", "twitch",
      "snapchat", "/ x", "9gag"].iter().map(|s| s.to_string()).collect()
@@ -57,6 +68,9 @@ pub struct Settings {
     pub nectarlink_device: String,
     pub pc_mood: bool,
     pub hide_in_fullscreen: bool,
+    pub lazy: bool,
+    pub video_apps: Vec<String>,
+    pub video_sites: Vec<String>,
     pub dance_to: String,
     pub focus_minutes: i32,
     pub break_minutes: i32,
@@ -73,7 +87,7 @@ impl Default for Settings {
         Settings {
             name: "Kitty".into(), size: 3, floor_offset: 0, walk_speed: 1.4, run_speed: 5.5, sleep_after: 90.0,
             sounds: true, mischief: true, dance: true, hunger_hours: 5.0, nectarlink_device: String::new(),
-            pc_mood: true, hide_in_fullscreen: true, dance_to: "spotify".into(), focus_minutes: 25, break_minutes: 5,
+            pc_mood: true, hide_in_fullscreen: true, lazy: false, video_apps: d_video_apps(), video_sites: d_video_sites(), dance_to: "spotify".into(), focus_minutes: 25, break_minutes: 5,
             distractions: d_distractions(), outfit: "auto".into(), phone_alerts: true, alert_show_text: true,
             alert_ignore_apps: vec![], meows: d_meows(),
         }

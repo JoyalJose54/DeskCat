@@ -303,8 +303,11 @@ pub fn hotkey_register(owner: isize) -> bool {
     unsafe { RegisterHotKey(hw(owner), 1, MOD_CONTROL | MOD_ALT | MOD_SHIFT | MOD_NOREPEAT, 'H' as u32).is_ok() }
 }
 
-/// Is the window in front a full-screen app (movie player, fullscreen video, game)?
-pub fn fullscreen_app() -> bool {
+/// The window in front, if it covers its whole monitor (fullscreen video, game, F11 browser). 0 = none.
+pub fn fullscreen_window() -> isize {
+    if fullscreen_check() { unsafe { GetForegroundWindow().0 as isize } } else { 0 }
+}
+fn fullscreen_check() -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() || !IsWindowVisible(fg).as_bool() { return false; }

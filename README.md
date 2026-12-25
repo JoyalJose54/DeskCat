@@ -34,7 +34,7 @@ chases your cursor, guards your study sessions and delivers files to your phone.
 <td width="50%" valign="top">
 
 **🐾 A real little roommate**
-Walks, runs, gets the zoomies, sits, loafs, stretches and falls asleep when you leave the PC. Click to pet him, double-click to make him jump, or pick him up and drop him.
+Always on the move: walks up and down the taskbar, breaks into a run now and then, and naps only when you leave the PC (turn on *Lazy cat* if you'd rather he sits and loafs). Click to pet him, double-click to make him jump, or pick him up and drop him.
 
 **🍣 Needs and moods**
 Feed him fish when he's hungry. Ignore him for too long and he sulks in a corner with his back to you until you make up.
@@ -61,7 +61,7 @@ Notices the charger, a low battery, a hot CPU, full RAM and an almost-full disk.
 Laser pointer, yarn ball, cardboard box, a mouse friend he follows around, and eight outfits (Santa hat automatically all December).
 
 **🙈 Hides when you need him to**
-One click on his tray icon (or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) hides him and his toys. He also steps away on his own while a movie or game is full screen.
+One click on his tray icon (or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) hides him and his toys. He also steps away on his own while a video is full screen (YouTube, Netflix, VLC…), but stays for games and other full-screen apps.
 
 </td>
 </tr>
@@ -101,7 +101,7 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Hide / show from anywhere |
 
 > [!TIP]
-> While he's hidden he's completely quiet: no sounds, no phone alerts, no mischief. Full-screen video or a game hides him automatically; bring him back during one and he stays out until it ends.
+> While he's hidden he's completely quiet: no sounds, no phone alerts, no mischief. A full-screen video hides him automatically (games don't); bring him back during one and he stays out until it ends.
 
 <details>
 <summary><b>📋 The full menu</b></summary>
@@ -115,7 +115,7 @@ Want him every day? Right-click → **Start with Windows**. He waits about 12 se
 | **Kitty's stuff → Feed him a fish** | A fish drops where your mouse is and he runs over to eat it |
 | **Kitty's stuff → Play** | He chases your cursor and pounces at it |
 | **Kitty's stuff → Games & toys** | Laser pointer · Yarn ball · Cardboard box · Mouse friend |
-| **Kitty's stuff → Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood · Hide while a movie / game is full screen |
+| **Kitty's stuff → Fun stuff** | Sounds · Mischief · Dance to music (Spotify only / any app) · PC mood · Lazy cat · Hide while a video is full screen |
 | **Kitty's stuff → Outfit** | Auto (seasonal) · Classic · Santa hat · Party hat · Crown · Flower · Sunglasses · Bow · Headphones |
 | **Kitty's stuff → Size** | Small, normal or big |
 | **Phone alerts** | Connection status, on/off, show message text, setup help, test alert |
@@ -174,7 +174,10 @@ Everything lives in `%APPDATA%\DeskCat\`:
 | `hunger_hours` | `5` | Hours from full to starving |
 | `outfit` | `"auto"` | `auto`, `none`, `santa`, `party`, `crown`, `flower`, `sunglasses`, `bow`, `headphones` |
 | `sounds` / `mischief` / `dance` / `pc_mood` | `true` | Feature switches |
-| `hide_in_fullscreen` | `true` | Hide automatically while a full-screen app is in front |
+| `hide_in_fullscreen` | `true` | Hide automatically while a full-screen **video** is in front |
+| `video_apps` | VLC, MPC-HC, PotPlayer, mpv, Media Player… | Player apps that count as video when full screen |
+| `video_sites` | YouTube, Netflix, Prime Video, Hotstar… | Browser tab-title words that count as video (a browser playing sound counts too) |
+| `lazy` | `false` | `true` = he sits, loafs and sulks in a corner like before; `false` = keeps walking and running |
 | `dance_to` | `"spotify"` | `"spotify"` or `"any"` |
 | `focus_minutes` / `break_minutes` | `25` / `5` | Default study timer |
 | `distractions` | YouTube, Instagram, Netflix… | Window-title words he glares at during focus |

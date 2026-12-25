@@ -102,6 +102,7 @@ mod cmd {
     pub const T_DANCE: u32 = 102;
     pub const T_PCMOOD: u32 = 103;
     pub const T_FULLSCREEN: u32 = 106;
+    pub const T_LAZY: u32 = 107;
     pub const HIDE: u32 = 125;
     pub const DANCE_SPOTIFY: u32 = 104;
     pub const DANCE_ANY: u32 = 105;
@@ -203,6 +204,8 @@ pub struct App {
     hidden: bool,       // hidden by you (menu / tray / hotkey)
     auto_hidden: bool,  // hidden because something is full screen
     fs_override: bool,  // you brought him back during this full-screen app, so stay out
+    fs_seen: isize,
+    fs_video: bool,
     next_fs_check: f64,
     hotkey_ok: bool,
     pub quit: bool,
@@ -310,6 +313,8 @@ impl App {
             hidden: false,
             auto_hidden: false,
             fs_override: false,
+            fs_seen: 0,
+            fs_video: false,
             next_fs_check: now + 3.0,
             hotkey_ok: false,
             quit: false,
@@ -484,6 +489,14 @@ impl App {
 
     fn choose(&mut self) {
         let r = self.rng.f();
+        if !self.s.lazy {
+            // always on the move: mostly walking, sometimes a run, the odd hop or meow
+            if r < 0.70 { self.dir = self.rng.sign(); let d = self.rng.ud(4.0, 12.0); self.set_state("walk", Some(d)); }
+            else if r < 0.92 { self.dir = self.rng.sign(); let d = self.rng.ud(1.5, 4.0); self.set_state("run", Some(d)); }
+            else if r < 0.97 { self.jump(None, 12.0); }
+            else { self.meow(); let d = self.rng.ud(3.0, 8.0); self.set_state("walk", Some(d)); }
+            return;
+        }
         if r < 0.33 { self.dir = self.rng.sign(); let d = self.rng.ud(3.0, 9.0); self.set_state("walk", Some(d)); }
         else if r < 0.43 { self.dir = self.rng.sign(); let d = self.rng.ud(1.2, 3.0); self.set_state("run", Some(d)); }
         else if r < 0.63 { let d = self.rng.ud(4.0, 10.0); self.set_state("sit", Some(d)); }
@@ -1424,7 +1437,12 @@ impl App {
         }
 
         // sulking when ignored
-        if self.happy < 20.0 && !self.play && !["happy", "eat", "stretch", "dance"].contains(&st) {
+        if self.happy < 20.0 && !self.s.lazy && self.rng.f() < 0.0012 && !self.focusing() {
+            // not lazy: he grumbles but keeps walking (pet him to cheer him up)
+            let t = self.rng.pick(&["Hmph. Nobody plays with me.", "Pet me already...", "*grumpy meow*"]);
+            self.say(t, 2.5);
+        }
+        if self.happy < 20.0 && self.s.lazy && !self.play && !["happy", "eat", "stretch", "dance"].contains(&st) {
             let corner = if self.x - l < r - self.x { l + self.fw() * 0.4 } else { r - self.fw() * 0.4 };
             if on_window { self.perch = None; self.vy = 0.1; self.set_state("jump", Some(10.0)); return; }
             if (self.x - corner).abs() > 6.0 {
@@ -1772,8 +1790,39 @@ impl App {
         }
     }
 
+    /// Is a video full screen in front? (YouTube & co. in a browser, or a video player app.)
+    /// Games and other full-screen apps don't count.
+    fn video_fullscreen(&mut self) -> bool {
+        let h = plat::fullscreen_window();
+        if h == 0 { self.fs_seen = 0; return false; }
+        if h == self.fs_seen && self.tick_n % 5 != 0 { return self.fs_video; } // re-check every ~5 s
+        let title = plat::window_title(h).to_lowercase();
+        let proc = plat::process_name(plat::window_pid(h));
+        let stem = proc.trim_end_matches(".exe").to_string();
+        let has = |list: &Vec<String>, s: &str| list.iter().any(|k| !k.is_empty() && s.contains(&k.to_lowercase()));
+        let browsers = ["chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "zen", "librewolf", "waterfox"];
+        let is_browser = browsers.iter().any(|b| stem == *b || stem.starts_with(b));
+        let video = if is_browser {
+            // a video site in the tab title, or sound coming out of the browser
+            let words = |s: &str| title.split(|c: char| !c.is_alphanumeric() && c != '+' && c != '.').any(|w| w == s);
+            let short_ok = self.s.video_sites.iter().filter(|k| k.len() <= 3).any(|k| words(&k.to_lowercase()));
+            let long_ok = self.s.video_sites.iter().filter(|k| k.len() > 3).any(|k| title.contains(&k.to_lowercase()));
+            let loud = self.media.snapshot().levels.iter().any(|(n, v)| *n == proc && *v > 0.01);
+            long_ok || short_ok || loud
+        } else {
+            has(&self.s.video_apps, &stem) || has(&self.s.video_apps, &title)
+                || self.s.video_sites.iter().filter(|k| k.starts_with('.')).any(|k| title.contains(k.as_str()))
+        };
+        if h != self.fs_seen || video != self.fs_video {
+            logf!("full screen: {proc} \"{}\" -> video={video}", title.chars().take(60).collect::<String>());
+        }
+        self.fs_seen = h;
+        self.fs_video = video;
+        video
+    }
+
     fn check_fullscreen(&mut self) {
-        let fs = self.s.hide_in_fullscreen && plat::fullscreen_app();
+        let fs = self.s.hide_in_fullscreen && self.video_fullscreen();
         if !fs { self.fs_override = false; }
         let want = fs && !self.fs_override;
         if want != self.auto_hidden {
@@ -1829,7 +1878,8 @@ impl App {
         fun.item(cmd::T_MISCHIEF, "Mischief (windows + cursor)", self.s.mischief, true);
         fun.item(cmd::T_DANCE, "Dance to music", self.s.dance, true);
         fun.item(cmd::T_PCMOOD, "PC mood (CPU, battery...)", self.s.pc_mood, true);
-        fun.item(cmd::T_FULLSCREEN, "Hide while a movie / game is full screen", self.s.hide_in_fullscreen, true);
+        fun.item(cmd::T_LAZY, "Lazy cat (sits and loafs a lot)", self.s.lazy, true);
+        fun.item(cmd::T_FULLSCREEN, "Hide while a video is full screen", self.s.hide_in_fullscreen, true);
         fun.sep();
         fun.item(cmd::DANCE_SPOTIFY, "Dance to: Spotify only", self.s.dance_to != "any", true);
         fun.item(cmd::DANCE_ANY, "Dance to: any music / video", self.s.dance_to == "any", true);
@@ -1927,6 +1977,12 @@ impl App {
                 self.next_fs_check = 0.0;
             }
             cmd::HIDE => self.toggle_hidden(),
+            cmd::T_LAZY => {
+                self.s.lazy = !self.s.lazy;
+                self.s.save();
+                if !self.s.lazy && ["sit", "loaf", "sulk"].contains(&self.state) { self.until = self.now; }
+                self.say(if self.s.lazy { "Ahh, nap time is back." } else { "Let's go for a walk!" }, 2.0);
+            }
             cmd::DANCE_SPOTIFY => { self.s.dance_to = "spotify".into(); self.s.save(); self.next_music_check = 0.0; }
             cmd::DANCE_ANY => { self.s.dance_to = "any".into(); self.s.save(); self.next_music_check = 0.0; }
             cmd::SIZE2 | cmd::SIZE3 | cmd::SIZE4 => {

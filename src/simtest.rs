@@ -252,16 +252,34 @@ pub fn run() {
     println!("12d hotkey -> visible={} hidden={:?}", vis(), t.app.test().hidden());
     t.ev(Ev::Hotkey); t.ticks(3);
     println!("12e hotkey -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    // full-screen game: should NOT hide
+    sim(|s| { s.fg = 900; s.fake_windows.insert(900, ((0, 0, 1280, 800), "Valorant".into())); s.proc_name = "valorant-win64-shipping.exe".into(); s.fullscreen = true; });
+    t.secs(3.0);
+    println!("12e2 full-screen GAME -> visible={} hidden={:?} (should stay)", vis(), t.app.test().hidden());
+    sim(|s| { s.fake_windows.insert(900, ((0, 0, 1280, 800), "Some Docs - Google Chrome".into())); s.proc_name = "chrome.exe".into(); });
+    t.secs(6.0);
+    println!("12e3 F11 browser, no video -> visible={} hidden={:?} (should stay)", vis(), t.app.test().hidden());
+    sim(|s| s.fullscreen = false); t.secs(2.0);
+    sim(|s| { s.fg = 901; s.fake_windows.insert(901, ((0, 0, 1280, 800), "Lofi beats - YouTube - Google Chrome".into())); s.proc_name = "chrome.exe".into(); });
     sim(|s| s.fullscreen = true);
     t.secs(2.0);
     println!("12f movie full screen -> visible={} hidden={:?}", vis(), t.app.test().hidden());
     t.ev(Ev::TrayClick); t.secs(2.0);
     println!("12g tray click during movie -> visible={} hidden={:?} (stays out)", vis(), t.app.test().hidden());
     sim(|s| s.fullscreen = false); t.secs(2.0);
-    sim(|s| s.fullscreen = true); t.secs(2.0);
+    sim(|s| { s.fg = 902; s.fake_windows.insert(902, ((0, 0, 1280, 800), "movie.mkv - VLC media player".into())); s.proc_name = "vlc.exe".into(); s.fullscreen = true; });
+    t.secs(2.0);
     println!("12h next full screen -> visible={} hidden={:?}", vis(), t.app.test().hidden());
     sim(|s| s.fullscreen = false); t.secs(2.0);
     println!("12i movie closed -> visible={} hidden={:?}", vis(), t.app.test().hidden());
+    sim(|s| s.fg = 0);
+    // restless: count states over two minutes
+    t.app.test().set_happy(10.0); t.app.test().set_full(90.0);
+    let mut counts: std::collections::HashMap<&str, usize> = Default::default();
+    for _ in 0..(120.0 / 0.033) as usize { t.ticks(1); *counts.entry(t.app.test().state()).or_default() += 1; }
+    let mut cv: Vec<_> = counts.into_iter().collect(); cv.sort_by(|a, b| b.1.cmp(&a.1));
+    println!("13 two minutes, unhappy, not lazy: {:?}", cv.iter().map(|(k, v)| format!("{k} {:.0}%", *v as f32 * 100.0 / 3636.0)).collect::<Vec<_>>());
+    t.app.test().set_happy(70.0);
     t.app.test().command(31);
 
     // menu

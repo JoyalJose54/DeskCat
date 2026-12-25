@@ -46,6 +46,7 @@ pub struct Sim {
     pub hidden: bool,
     pub fullscreen: bool,
     pub tray: Option<String>,
+    pub proc_name: String,
 }
 
 pub static SIM: Mutex<Option<Sim>> = Mutex::new(None);
@@ -57,7 +58,7 @@ pub fn sim<R>(f: impl FnOnce(&mut Sim) -> R) -> R {
             windows: HashMap::new(), cursor: (640, 300), idle: 0.0, area: (0, 0, 1280, 760), fg: 0,
             fake_windows: HashMap::new(), menu_items: vec![], menu_choice: 0, sounds: vec![], launched: vec![],
             sendto: vec![], keys: vec![], run_key: None, next_handle: 100, order: 0,
-            hidden: false, fullscreen: false, tray: None,
+            hidden: false, fullscreen: false, tray: None, proc_name: String::new(),
         });
     }
     f(g.as_mut().unwrap())
@@ -121,7 +122,7 @@ pub fn window_usable(h: isize) -> bool { sim(|s| s.fake_windows.contains_key(&h)
 pub fn window_rect(h: isize) -> Option<(i32, i32, i32, i32)> { sim(|s| s.fake_windows.get(&h).map(|w| w.0)) }
 pub fn window_title(h: isize) -> String { sim(|s| s.fake_windows.get(&h).map(|w| w.1.clone()).unwrap_or_default()) }
 pub fn window_pid(_h: isize) -> u32 { 4242 }
-pub fn process_name(_pid: u32) -> String { String::new() }
+pub fn process_name(_pid: u32) -> String { sim(|s| s.proc_name.clone()) }
 pub fn my_pid() -> u32 { std::process::id() }
 pub fn play(bytes: &'static [u8]) { sim(|s| s.sounds.push(bytes.len())) }
 pub fn stop_sound() {}
@@ -157,4 +158,4 @@ pub fn tray_add(_owner: isize, tip: &str) -> bool { sim(|s| s.tray = Some(tip.to
 pub fn tray_tip(_owner: isize, tip: &str) { sim(|s| s.tray = Some(tip.to_string())) }
 pub fn tray_remove(_owner: isize) { sim(|s| s.tray = None) }
 pub fn hotkey_register(_owner: isize) -> bool { true }
-pub fn fullscreen_app() -> bool { sim(|s| s.fullscreen) }
+pub fn fullscreen_window() -> isize { sim(|s| if s.fullscreen { s.fg } else { 0 }) }
